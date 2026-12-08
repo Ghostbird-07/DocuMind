@@ -25,8 +25,12 @@ WORKDIR /app
 #    Docker caches each instruction as a "layer". requirements.txt rarely
 #    changes, so editing app code later reuses this slow layer.
 #    The CPU-only PyTorch wheel is ~200 MB instead of ~2 GB for the CUDA build.
+#    --index-url REPLACES PyPI, so torch's own dependencies also come from the
+#    PyTorch server; --extra-index-url keeps PyPI available for the ones it lacks.
+#    torch==2.14.1 still resolves to the CPU build "2.14.1+cpu" (PEP 440).
 COPY requirements.txt .
-RUN pip install torch --index-url https://download.pytorch.org/whl/cpu \
+RUN pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cpu \
+      --extra-index-url https://pypi.org/simple \
  && pip install -r requirements.txt
 
 # 5) Download the embedding model at BUILD time, so the container starts fast

@@ -205,6 +205,14 @@ two most common hallucination types: invented numbers and invented names. The ne
 2. A test written as `assert validator.validate(...)` — always true (any object is "truthy"), so it could never fail.
    Fixed to assert `.is_grounded`. Lesson: *a test that can't fail is worse than no test.*
 3. `index_dir: Path` couldn't be `None` → made it `Path | None` so the evaluation can run with an in-memory index.
+4. **CI caught a Docker-only failure.** Tests passed on GitHub's runner, but `docker build` failed:
+   `pip install torch --index-url https://download.pytorch.org/whl/cpu` — `--index-url` *replaces* PyPI, so torch's
+   dependency `typing_extensions` came from PyTorch's server, which only had a source archive (`.tar.gz`, no prebuilt
+   **wheel** `.whl`). Building it needed `flit_core`, which that server doesn't have → error.
+   The test job passed only because its Python already had `typing_extensions` installed — the clean image didn't.
+   Fix: add `--extra-index-url https://pypi.org/simple` and pin `torch==2.14.1` (which still resolves to `2.14.1+cpu`
+   under **PEP 440** — *Python Enhancement Proposal 440*, the version-numbering rules).
+   🎤 Lesson: *clean, reproducible builds (Docker + CI) catch problems a developer's machine hides.*
 
 🎤 *"Limitations?"* It's a heuristic: a sentence can be topically similar yet wrong (e.g. negation "is not"). The stricter
 upgrade is an **NLI** (natural language inference) cross-encoder checking entailment — slower but more precise.

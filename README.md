@@ -76,7 +76,7 @@ git clone https://github.com/Ghostbird-07/DocuMind.git
 cd DocuMind
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1          # Linux/macOS: source .venv/bin/activate
-pip install torch --index-url https://download.pytorch.org/whl/cpu
+pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple
 pip install -r requirements.txt -r requirements-dev.txt
 copy .env.example .env                # then paste your free key from https://console.groq.com/keys
 uvicorn app.main:app --reload
