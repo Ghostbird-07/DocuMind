@@ -1,0 +1,131 @@
+"""Post-generation grounding validation - the last line of defence.
+
+Even with a strict prompt, LLMs sometimes add facts that are not in the
+context. Before an answer is served we check it sentence by sentence:
+
+  1. Split the answer into sentences and drop citation markers like [2].
+  2. Embed each sentence and compare (cosine) with every retrieved passage AND
+     every sentence of those passages. Sentence-level comparison catches
+     paraphrases that a whole-passage comparison would dilute.
+  3. A sentence is SUPPORTED only if ALL of these hold:
+       a) its best similarity >= support_threshold                (topic check)
+       b) every number it mentions also appears in the sources    (number check)
+       c) every capitalised name in it (people, companies, places
+          - "named entities") also appears in the sources         (entity check)
+     Why b) and c)? Embeddings measure *topic*, not *truth*: "TrolleyX was
+     designed by Elon Musk" is on-topic for a TrolleyX manual, and "2019" vs
+     "2021" look almost identical to an embedding. Invented numbers and names
+     are the most common hallucinations, so we check them exactly.
+  4. grounding score = supported sentences / checked sentences.
+     If the score < min_grounding_score the answer is rejected.
+
+This is a heuristic (an NLI model would be stricter), but it is cheap - it
+reuses the embedding model already loaded - and it measurably filters out
+answers the model made up.
+"""
+
+import re
+from dataclasses import dataclass, field
+
+import numpy as np
+from langchain_core.embeddings import Embeddings
+
+from app.generation.prompts import REFUSAL
+
+CITATION = re.compile(r"\[\d+\]")
+SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+|\n+")
+NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
+
+
+@dataclass
+class GroundingResult:
+    score: float
+    is_grounded: bool
+    unsupported_sentences: list[str] = field(default_factory=list)
+
+
+def split_sentences(text: str) -> list[str]:
+    text = CITATION.sub("", text)
+    sentences = [" ".join(s.split()) for s in SENTENCE_SPLIT.split(text)]
+    return [s for s in sentences if s]
+
+
+def passage_sentences(passage: str) -> list[str]:
+    """Sentences of a SOURCE passage, robust to hard line-wraps.
+
+    PDFs and plain-text files often wrap lines in the middle of a sentence, so
+    a line break is not a sentence boundary. We split into paragraphs at blank
+    lines, drop Markdown heading lines ("## Leave policy"), re-join wrapped
+    lines with spaces, and only then split at . ! ?
+    """
+    sentences: list[str] = []
+    for paragraph in re.split(r"\n\s*\n", passage):
+        lines = [ln for ln in paragraph.splitlines() if not ln.lstrip().startswith("#")]
+        text = " ".join(" ".join(lines).split())
+        sentences.extend(s for s in re.split(r"(?<=[.!?])\s+", text) if s)
+    return sentences
+
+
+def _numbers(text: str) -> set[str]:
+    return {n.replace(",", "") for n in NUMBER.findall(text)}
+
+
+def _entities(sentence: str) -> set[str]:
+    """Capitalised words that are NOT the first word of the sentence.
+
+    A cheap stand-in for NER (Named Entity Recognition): mid-sentence capitals
+    are almost always names - "Elon", "Tesla", "Pune". The first word is
+    skipped because every sentence starts with a capital letter.
+    """
+    words = re.findall(r"[A-Za-z][A-Za-z0-9\-]*", sentence)
+    return {w.lower() for w in words[1:] if w[0].isupper() and w != "I"}
+
+
+def is_refusal(answer: str) -> bool:
+    return REFUSAL.lower().rstrip(".") in answer.lower()
+
+
+class GroundingValidator:
+    def __init__(
+        self, embeddings: Embeddings, support_threshold: float = 0.55, min_grounding_score: float = 0.6
+    ):
+        self._embeddings = embeddings
+        self.support_threshold = support_threshold
+        self.min_grounding_score = min_grounding_score
+
+    @staticmethod
+    def _normalize(matrix: np.ndarray) -> np.ndarray:
+        return matrix / (np.linalg.norm(matrix, axis=1, keepdims=True) + 1e-9)
+
+    def validate(self, answer: str, passages: list[str]) -> GroundingResult:
+        # Very short fragments ("Yes.") carry no checkable claim - skip them.
+        sentences = [s for s in split_sentences(answer) if len(s.split()) >= 3]
+        if not sentences or is_refusal(answer):
+            return GroundingResult(score=1.0, is_grounded=True)
+        if not passages:
+            return GroundingResult(score=0.0, is_grounded=False, unsupported_sentences=sentences)
+
+        evidence = list(passages)
+        for passage in passages:
+            evidence.extend(s for s in passage_sentences(passage) if len(s.split()) >= 3)
+
+        ans_vecs = self._normalize(np.asarray(self._embeddings.embed_documents(sentences), "float32"))
+        ev_vecs = self._normalize(np.asarray(self._embeddings.embed_documents(evidence), "float32"))
+        best_sim = (ans_vecs @ ev_vecs.T).max(axis=1)  # best matching evidence per sentence
+
+        source_text = " ".join(passages)
+        source_numbers = _numbers(source_text)
+        source_words = set(re.findall(r"[a-z0-9\-]+", source_text.lower()))
+        unsupported = [
+            sentence
+            for sentence, sim in zip(sentences, best_sim, strict=True)
+            if sim < self.support_threshold  # a) off-topic
+            or not _numbers(sentence) <= source_numbers  # b) invented number
+            or not _entities(sentence) <= source_words  # c) invented name
+        ]
+        score = 1 - len(unsupported) / len(sentences)
+        return GroundingResult(
+            score=round(float(score), 3),
+            is_grounded=score >= self.min_grounding_score,
+            unsupported_sentences=unsupported,
+        )
