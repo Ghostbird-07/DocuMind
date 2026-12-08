@@ -1,0 +1,5 @@
+# Store every text file with LF (Linux) line endings in the repository.
+# Windows uses CRLF; a Dockerfile or shell script with CRLF can break inside a Linux container.
+* text=auto eol=lf
+*.png binary
+*.pdf binary
