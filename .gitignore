@@ -1,0 +1,14 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Secrets - never commit API keys
+.env
+
+# Generated data
+storage/
+eval_results/
+.DS_Store
