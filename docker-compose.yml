@@ -1,0 +1,18 @@
+# Run with:  docker compose up --build
+# Then open: http://localhost:8000/docs
+services:
+  documind:
+    build: .                    # build the image from ./Dockerfile
+    image: documind:latest
+    ports:
+      - "8000:8000"             # laptop port 8000 -> container port 8000
+    env_file:
+      - .env                    # GROQ_API_KEY etc. (copy .env.example to .env first)
+    environment:
+      INDEX_DIR: /app/storage/index
+    volumes:
+      - documind-index:/app/storage   # FAISS index survives container restarts
+    restart: unless-stopped
+
+volumes:
+  documind-index:

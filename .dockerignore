@@ -1,0 +1,16 @@
+# Files Docker should NOT send into the build context
+# (smaller, faster builds, and secrets like .env never end up in the image)
+.venv
+.git
+.github
+.env
+__pycache__
+*.pyc
+.pytest_cache
+.ruff_cache
+storage
+eval_results
+tests
+scripts
+docs
+data

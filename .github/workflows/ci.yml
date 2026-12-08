@@ -1,0 +1,43 @@
+# CI = Continuous Integration: on every push / pull request GitHub spins up a
+# fresh Linux machine and runs these jobs. A red X on GitHub means something broke.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4          # download the repo
+      - uses: actions/setup-python@v5      # install Python
+        with:
+          python-version: "3.10"
+          cache: pip
+      - name: Install dependencies (CPU-only PyTorch keeps it fast)
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements.txt -r requirements-dev.txt
+      - name: Lint
+        run: ruff check .
+      - name: Unit tests
+        run: pytest -v
+
+  docker:
+    needs: test                            # only build the image if tests passed
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t documind:ci .
+      - name: Smoke test - start the container and hit /health
+        run: |
+          docker run -d --name documind -p 8000:8000 -e LLM_PROVIDER=extractive documind:ci
+          for i in $(seq 1 30); do
+            curl -sf http://localhost:8000/health && exit 0
+            sleep 2
+          done
+          docker logs documind
+          exit 1
