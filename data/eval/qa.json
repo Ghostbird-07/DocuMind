@@ -1,0 +1,24 @@
+[
+  {"question": "How many days of paid annual leave do Quillfeather employees get?", "expected": ["24"]},
+  {"question": "How many unused annual leave days can be carried over at Quillfeather Robotics?", "expected": ["8"]},
+  {"question": "How long is parental leave for the primary caregiver at Quillfeather Robotics?", "expected": ["26 weeks"]},
+  {"question": "How many days per week can Quillfeather employees work remotely?", "expected": ["3 days", "three days"]},
+  {"question": "What is the annual learning budget per employee at Quillfeather Robotics?", "expected": ["40,000", "40000"]},
+  {"question": "In which month are salary revisions decided at Quillfeather Robotics?", "expected": ["April"]},
+  {"question": "What is the maximum payload of the TrolleyX robot?", "expected": ["180 kg", "180kg"]},
+  {"question": "How long does a full charge of the TrolleyX battery last?", "expected": ["9 hours", "nine hours"]},
+  {"question": "At what battery level does the TrolleyX return to its dock?", "expected": ["18 percent", "18%"]},
+  {"question": "Which safety standard is the TrolleyX certified to?", "expected": ["3691-4"]},
+  {"question": "How often must the TrolleyX drive wheels be replaced?", "expected": ["3,000", "3000"]},
+  {"question": "How long is the TrolleyX warranty?", "expected": ["24 months", "24-month"]},
+  {"question": "What is the minimum password length in the Quillfeather IT security policy?", "expected": ["14"]},
+  {"question": "Within how much time must a security incident be reported at Quillfeather Robotics?", "expected": ["1 hour", "one hour"]},
+  {"question": "How many failed login attempts lock a Quillfeather account?", "expected": ["6", "six"]},
+
+  {"question": "Who is the CEO of Quillfeather Robotics?", "expected": null},
+  {"question": "What was Quillfeather Robotics' revenue in 2024?", "expected": null},
+  {"question": "What is the retail price of the TrolleyX robot?", "expected": null},
+  {"question": "Does the TrolleyX robot support 5G connectivity?", "expected": null},
+  {"question": "How many days of bereavement leave do Quillfeather employees get?", "expected": null},
+  {"question": "Which VPN software does Quillfeather Robotics use?", "expected": null}
+]

@@ -1,0 +1,31 @@
+Quillfeather Robotics - IT Security Policy (version 3.2)
+
+1. Passwords and authentication
+
+All company accounts must use passwords of at least 14 characters. Passwords do not expire on a fixed
+schedule but must be changed immediately if a compromise is suspected. Multi-factor authentication is
+mandatory for email, source control and the VPN; the approved second factor is a hardware security key.
+After 6 failed login attempts an account is locked for 30 minutes.
+
+2. Devices
+
+Company laptops must have full-disk encryption enabled and must lock automatically after 5 minutes of
+inactivity. Operating system security patches must be installed within 7 days of release. Personal
+devices may access email only through the managed mobile app, never through a browser.
+
+3. Data classification
+
+Data is classified into three levels: Public, Internal and Restricted. Customer warehouse maps and
+robot telemetry are Restricted. Restricted data may only be stored in the company cloud tenant and
+must never be copied to USB drives.
+
+4. Incident reporting
+
+Any suspected security incident must be reported to the security team within 1 hour of discovery
+using the #sec-incident channel. Lost or stolen laptops must be reported within 2 hours so the
+device can be remotely wiped.
+
+5. Access reviews
+
+Access to production systems is reviewed every quarter by each team lead. Accounts of employees who
+leave the company are disabled on their last working day.
