@@ -138,7 +138,7 @@ then `" "` (word) — only falling back to a smaller separator when a piece is s
 filtering by document, and deletion.
 
 ### Relevance threshold (`min_relevance`)
-If even the *best* chunk's cosine score is below 0.30, the question is about something not in the documents,
+If even the *best* chunk's cosine score is below 0.15, the question is about something not in the documents,
 and we **refuse without calling the LLM**. Saves cost and prevents a guaranteed hallucination.
 
 ---

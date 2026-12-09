@@ -31,7 +31,7 @@ For "answer questions about my documents", RAG is the right tool.
 
 **Q: Walk me through what happens when I call `POST /query`.**
 1. Pydantic validates the body (422 if invalid). 2. Embed the question with MiniLM. 3. FAISS returns top-k chunks
-with cosine scores. 4. Relevance gate: drop chunks < 0.30; if none, return `no_relevant_context`. 5. Build the
+with cosine scores. 4. Relevance gate: if the best chunk scores < 0.15 (clearly off-topic), return `no_relevant_context`. 5. Build the
 grounded prompt with numbered passages; Groq generates at temperature 0. 6. Grounding validator checks each
 sentence. 7. Return answer + status + sources + grounding report + per-stage latency.
 

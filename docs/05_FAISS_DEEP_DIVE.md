@@ -72,7 +72,7 @@ Data* — CPU instructions that multiply 8–16 numbers at once) and **BLAS** (*
 fast matrix-math library) for batches.
 
 Note that the scores are not 0 for "unrelated" chunks — typical MiniLM scores for unrelated text are ~0.0–0.3.
-That's why DocuMind's relevance gate is at 0.30.
+DocuMind's relevance gate is therefore low (0.15): it only rejects clearly off-topic questions (measured ≤ 0.11).
 
 ## Step 5 — Keep the top-k
 ```

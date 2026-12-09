@@ -14,7 +14,7 @@ Unknown words? → [01_GLOSSARY.md](01_GLOSSARY.md).
 
                          ┌──────────────── QUERY (every question) ─────────────────────────┐
   question ──► embed ──► FAISS top-k ──► relevance gate ──► LLM (grounded prompt) ──► grounding check ──► answer
-                                         (score < 0.30?        (Groq gpt-oss-120b)     (each sentence vs     + sources
+                                         (score < 0.15?        (Groq gpt-oss-120b)     (each sentence vs     + sources
                                           → refuse, no LLM)                            the passages)         + latency
 ```
 
@@ -65,7 +65,7 @@ Everything is orchestrated by `app/rag.py` (`RAGService`) and exposed over HTTP 
 | `chunk_overlap` | 120 | ~15% overlap so boundary sentences aren't lost |
 | `embedding_model` | all-MiniLM-L6-v2 | fast on CPU, 384-d, standard baseline |
 | `top_k` | 4 | enough context without flooding the prompt |
-| `min_relevance` | 0.30 | below this cosine the best chunk is basically unrelated → refuse |
+| `min_relevance` | 0.15 | below this the question is clearly off-topic → refuse (measured: off-topic ≤ 0.11, on-topic ≥ 0.22) |
 | `temperature` | 0.0 | deterministic, factual answers |
 | `support_threshold` | 0.55 | an answer sentence needs ≥0.55 similarity to some evidence |
 | `min_grounding_score` | 0.6 | ≥60% of answer sentences must be supported, else reject |
@@ -220,6 +220,29 @@ two most common hallucination types: invented numbers and invented names. The ne
    correct UTF-8, but the header said only `application/json`, so PowerShell guessed ISO-8859-1. Fix: a
    `UTF8JSONResponse` class (`application/json; charset=utf-8`) as FastAPI's `default_response_class` and in the
    error handlers, plus a test on the header. Lesson: *be explicit about encodings at every boundary.*
+7. **A real resume broke it — 0 of 7 answerable questions answered.** The sample documents are prose; a resume is
+   terse bullet lists. Two separate causes, both found by *measuring* instead of guessing:
+   - **Relevance gate too high.** Resume questions scored 0.22–0.47 (vs ≥ 0.44 on the samples), so "What is the
+     CGPA?" (0.235) was refused before the LLM ever saw it. Worse, the answerable and unanswerable questions
+     *overlapped* ("JEE rank", not in the resume, scored 0.219) — **no threshold can separate them**. But clearly
+     off-topic questions ("capital of France?") scored ≤ 0.11. So the gate's real job is only to block off-topic
+     questions: lowered 0.30 → **0.15**, and "on-topic but not covered" is left to the LLM + validator. On the
+     sample eval the gate had never fired (lowest score 0.44), so those results could not change — confirmed by
+     re-running: still 0% hallucination, 100% accuracy, 6/6 refusals.
+   - **Validator false positives.** Correct answers ("He knows Python, C++, SQL, Bash, and XML") failed the
+     topic check (cosine 0.48 < 0.55) although numbers and names all matched. Cause: evidence was split into
+     sentences at `. ! ?`, and a resume has almost no full stops, so each "sentence" was a whole 700-character
+     chunk. Fix: also use each **line** as evidence (`passage_lines`). Same answer vs the line
+     "Languages: Python, C++, SQL, Bash, XML": **0.73**. Invented control sentences stayed low (0.22–0.32), and
+     the number and name checks are unchanged. A regression test fails on the old code and passes on the new.
+   - **Result: 1/9 → 8/9** on the resume (7 answerable + 2 traps; both traps still refused). The one remaining
+     miss — "How many DSA problems?" — scores 0.523 vs 0.55: a borderline *false refusal*. I did **not** lower the
+     threshold to pass it — tuning a safety threshold to one example is overfitting; the validator fails safe
+     (withholds the answer, shows the sources). Fixing it properly needs a larger labelled set or an NLI model.
+   Lesson: *test on the documents users will actually upload, not just the ones you wrote.*
+8. **Swagger UI showed a text box instead of a file picker.** FastAPI emits OpenAPI 3.1, which marks files with
+   `contentMediaType`, but Swagger UI only draws "Choose File" for the older `format: binary`. Fix: override
+   the `files` item schema with `json_schema_extra`, plus a test on `/openapi.json`.
 
 #### 📊 Story: the evaluation was measuring wrong (and how I caught it)
 First run: baseline 81% hallucination, raw RAG 33%, validated RAG 14%. Suspicious — the live test had just answered
@@ -255,7 +278,7 @@ Constructor receives all components (**dependency injection**) and loads a saved
 
 `query(question, top_k, document_ids)` — 4 stages, each timed with `time.perf_counter()`:
 1. **Retrieve** top-k chunks.
-2. **Relevance gate**: if the **best** chunk's score < `min_relevance` (0.30) → status `no_relevant_context`, *LLM never
+2. **Relevance gate**: if the **best** chunk's score < `min_relevance` (0.15) → status `no_relevant_context`, *LLM never
    called*. Otherwise all top-k chunks go forward (a lower-ranked chunk can still hold the answer).
 3. **Generate** from those passages.
 4. **Validate**: refusal → `no_relevant_context`; grounded → `answered`; otherwise → `ungrounded` and the answer text is

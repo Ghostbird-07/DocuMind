@@ -29,7 +29,8 @@ Run them from the `DocuMind` folder.
 Open **http://localhost:8000/docs**. Every endpoint is listed with its schema. For each one:
 **click it → "Try it out" → fill in → "Execute"** — you see the real request, the response and its status code.
 
-1. **`POST /documents`** → "Add string item" → choose one or more files (.pdf, .txt, .md) → Execute.
+1. **`POST /documents`** → **Try it out** → **Choose File** → pick your PDF/TXT/MD → **Execute**.
+   For several files at once, click **Add string item** (Swagger's wording - it adds another file slot) for each extra file.
    Copy the `document_id` values from the response if you want to target specific documents later.
 2. **`POST /query`** → edit the JSON body:
    ```json

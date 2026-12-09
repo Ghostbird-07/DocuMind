@@ -28,7 +28,7 @@ flowchart LR
         Q[Question] --> QE[Embed question]
         QE --> R[Top-k cosine search]
         E --> R
-        R --> G{Relevant chunk?<br/>score ≥ 0.30}
+        R --> G{Relevant chunk?<br/>score ≥ 0.15}
         G -- no --> X[Refuse — LLM never called]
         G -- yes --> L[Groq gpt-oss-120b<br/>grounded prompt + citations]
         L --> V{Grounding check<br/>similarity + numbers + names}
