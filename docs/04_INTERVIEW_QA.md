@@ -8,11 +8,12 @@ Practise saying these out loud. Answers are short on purpose: say the headline, 
 > "DocuMind is a RAG-based document Q&A backend. Users upload PDFs or text files through a FastAPI REST API;
 > the ingestion pipeline chunks them, embeds each chunk with a Sentence-Transformers model and indexes the vectors in
 > FAISS. For a question, I retrieve the top-k most similar chunks, and if nothing is relevant enough I refuse without
-> calling the LLM. Otherwise a Groq-hosted Llama model answers from those passages only, with citations. Before the
-> answer is served, I validate every sentence against the sources — semantic similarity plus exact checks for
-> invented numbers and names — and if it's not grounded I don't serve it. It's covered by 48 pytest tests,
-> containerised with Docker, and CI runs lint, tests and a container smoke test on every push. Retrieval over 1,000
-> documents takes about 25 ms at p50."
+> calling the LLM. Otherwise an LLM on Groq (gpt-oss-120b) answers from those passages only, with citations. Before
+> the answer is served, I validate every sentence against the sources — semantic similarity plus exact checks for
+> invented numbers and names — and if it's not grounded I don't serve it. On my evaluation set the same model without
+> retrieval hallucinated on about 76–81% of questions; with DocuMind it was 0%, with every unanswerable question
+> correctly refused. It has 53 pytest tests, runs in Docker, and CI runs lint, tests and a container smoke test on
+> every push. Retrieval over 1,000 documents takes about 25 ms at p50."
 
 ---
 
@@ -86,7 +87,16 @@ in the sources; otherwise the answer is replaced by a safe message and the sourc
 `scripts/evaluate.py`: a fictional-company corpus (so the model can't know the answers from training), 21 questions
 — 15 answerable with expected facts, 6 unanswerable. The same Groq model runs as (a) no-retrieval baseline,
 (b) raw RAG, (c) RAG + validation. An answer is "hallucinated" if it gives a wrong fact or answers an unanswerable
-question instead of refusing. I compare hallucination rates across the three. *(Quote your numbers from the README.)*
+question instead of refusing. Results: baseline **76–81%** hallucination (varies between runs), DocuMind **0%** with
+100% accuracy and 6/6 correct refusals. Caveats I state myself: 21 questions is small, raw RAG was already at 0% so
+validation's value shows on adversarial cases (invented numbers/names), and I used the set to find bugs, so a held-out
+set is the next step.
+
+**Q: Did anything go wrong in the evaluation?**
+Yes — the first run reported 33% hallucination for RAG, but reading the raw outputs showed the answers were correct:
+the model used narrow no-break spaces ("180 kg") and 【1】-style citations, which broke my string-matching scorer
+and made the validator see the "1" as an invented number. I added Unicode normalisation (NFKC) at the LLM boundary,
+with unit tests using the model's exact outputs. Lesson: always inspect raw outputs before trusting a metric.
 
 **Q: Why a fictional corpus?**
 If the documents were about real, famous facts, the baseline could answer from training data and the comparison
@@ -133,7 +143,7 @@ communicates that better than 400 or 404.
 
 **Q: How did you test something that depends on a neural network and an external LLM?**
 Dependency injection: the service takes its embedding model and generator as constructor arguments. Tests inject a
-deterministic hashing embedding and a fake generator, so 48 tests run offline in under a second. I separately ran a
+deterministic hashing embedding and a fake generator, so 53 tests run offline in under a second. I separately ran a
 smoke test with the real model, which is how I found the entity-hallucination gap.
 
 **Q: Give an example of a bug your tests caught.**

@@ -24,7 +24,8 @@ The service's job: user asks a question about their documents, gets an answer.
 ### LLM — Large Language Model
 A neural network (a *Transformer*, see below) trained on huge amounts of text to predict the next token.
 "Large" = billions of parameters (weights). Examples: Llama, GPT, Claude, Gemini.
-DocuMind uses **Llama 3.3 70B** (70 billion parameters) served by Groq.
+DocuMind uses **gpt-oss-120b** (120 billion parameters) served by Groq. The model name is a config value
+(`GROQ_MODEL`), so it can be swapped without code changes.
 
 ### Hallucination
 When an LLM states something **fluent and confident but false or unsupported** — e.g. inventing a CEO's name,
@@ -148,8 +149,22 @@ and we **refuse without calling the LLM**. Saves cost and prevents a guaranteed 
 A company that serves open-source LLMs (Llama etc.) extremely fast on custom chips called
 **LPUs — Language Processing Units**. Free tier with an API key. (Not to be confused with *Grok*, xAI's chatbot.)
 
-### Llama 3.3 70B Versatile
-Meta's open-weight LLM, version 3.3, **70B** = 70 billion parameters. "Versatile" is Groq's label for the general-purpose variant.
+### gpt-oss-120b (our LLM)
+OpenAI's **open-weight** model — the trained weights are published, so providers like Groq can host it.
+**120b** = 120 billion parameters. It is a **MoE — Mixture of Experts** model: a small *router* network sends each
+token to a few "expert" sub-networks, so only ~5B parameters do work per token → fast for its size.
+Context window: 131,072 tokens.
+
+> We started with Llama 3.3 70B; Groq retired it (API error **404 `model_not_found`**). Because the model name lives
+> in config, switching was a one-line change — a concrete example of why configuration belongs outside the code.
+
+### Model deprecation / retirement
+Hosted LLM providers regularly retire old models. Production systems should keep the model name in config, handle
+"model not found" errors gracefully (DocuMind turns them into HTTP 503), and re-run the evaluation after switching.
+
+### Mojibake
+Garbled text like `â€”` instead of `—`: bytes written in one encoding (UTF-8) read back as another (Windows-1252/ANSI).
+Happened during this project when Windows PowerShell 5.1 rewrote UTF-8 files — fixed by restoring from Git.
 
 ### Prompt / System prompt / Human (user) message
 - **Prompt** = the full text input to the LLM.

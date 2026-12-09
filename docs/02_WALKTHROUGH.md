@@ -14,7 +14,7 @@ Unknown words? → [01_GLOSSARY.md](01_GLOSSARY.md).
 
                          ┌──────────────── QUERY (every question) ─────────────────────────┐
   question ──► embed ──► FAISS top-k ──► relevance gate ──► LLM (grounded prompt) ──► grounding check ──► answer
-                                         (score < 0.30?        (Groq Llama 3.3)       (each sentence vs     + sources
+                                         (score < 0.30?        (Groq gpt-oss-120b)     (each sentence vs     + sources
                                           → refuse, no LLM)                            the passages)         + latency
 ```
 
@@ -213,6 +213,30 @@ two most common hallucination types: invented numbers and invented names. The ne
    Fix: add `--extra-index-url https://pypi.org/simple` and pin `torch==2.14.1` (which still resolves to `2.14.1+cpu`
    under **PEP 440** — *Python Enhancement Proposal 440*, the version-numbering rules).
    🎤 Lesson: *clean, reproducible builds (Docker + CI) catch problems a developer's machine hides.*
+5. **Retired model.** Groq retired Llama 3.3 70B → API **404 `model_not_found`** (not 401, so the key was fine).
+   Listed available models via the API, switched `GROQ_MODEL` to `openai/gpt-oss-120b` — a config change, no code.
+   Meanwhile the error handling worked: the failure surfaced as `LLMUnavailableError` → HTTP 503, not a crash.
+
+#### 📊 Story: the evaluation was measuring wrong (and how I caught it)
+First run: baseline 81% hallucination, raw RAG 33%, validated RAG 14%. Suspicious — the live test had just answered
+"180 kg" correctly. Reading `eval_results/results.json` showed **every "hallucinated" RAG answer was actually correct**:
+| gpt-oss wrote | Unicode | What broke |
+|---|---|---|
+| `180 kg` | U+202F narrow no-break space | scorer searched for `"180 kg"` |
+| `【1】` | U+3010/U+3011 CJK brackets | citation not stripped → the "1" counted as an **invented number** → validator rejected true answers |
+| `3691‑4` | U+2011 non-breaking hyphen | didn't match `3691-4` |
+Fix: `normalize_llm_text()` runs on every LLM response at the boundary — **NFKC** Unicode normalisation (*Normalization
+Form KC*, folds look-alike "compatibility" characters to plain ones), `【n】`→`[n]`, non-breaking hyphens → `-`.
+Unit tests now use the exact strings the real model produced. Result: raw and validated RAG both 0% hallucination.
+
+Second finding: validated RAG refused "In which month are salary revisions decided?" while raw RAG answered it. The
+answer chunk scored **0.299**, just under the 0.30 threshold, and the gate was also *filtering each chunk*. The gate's
+purpose is detecting **out-of-scope questions**, so it now checks only the **best** score; if that passes, the LLM gets
+all top-k chunks (the grounding check still guards weak context). Final: baseline 76–81%, DocuMind 0%, 100% accuracy.
+
+🎤 *"I don't trust a metric until I've read the raw outputs. My first numbers were wrong because of Unicode formatting,
+not the model. I also changed one design decision after seeing the eval, so I'm explicit that the 21-question set is a
+sanity check — a held-out set is the next step."*
 
 🎤 *"Limitations?"* It's a heuristic: a sentence can be topically similar yet wrong (e.g. negation "is not"). The stricter
 upgrade is an **NLI** (natural language inference) cross-encoder checking entailment — slower but more precise.
@@ -227,8 +251,9 @@ Constructor receives all components (**dependency injection**) and loads a saved
 
 `query(question, top_k, document_ids)` — 4 stages, each timed with `time.perf_counter()`:
 1. **Retrieve** top-k chunks.
-2. **Relevance gate**: keep chunks with score ≥ `min_relevance`; if none → status `no_relevant_context`, *LLM never called*.
-3. **Generate** from relevant passages only.
+2. **Relevance gate**: if the **best** chunk's score < `min_relevance` (0.30) → status `no_relevant_context`, *LLM never
+   called*. Otherwise all top-k chunks go forward (a lower-ranked chunk can still hold the answer).
+3. **Generate** from those passages.
 4. **Validate**: refusal → `no_relevant_context`; grounded → `answered`; otherwise → `ungrounded` and the answer text is
    **replaced** by a safe message (the user still gets the sources). This is "applying judgement before serving results".
 

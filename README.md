@@ -30,7 +30,7 @@ flowchart LR
         E --> R
         R --> G{Relevant chunk?<br/>score ≥ 0.30}
         G -- no --> X[Refuse — LLM never called]
-        G -- yes --> L[Groq Llama 3.3<br/>grounded prompt + citations]
+        G -- yes --> L[Groq gpt-oss-120b<br/>grounded prompt + citations]
         L --> V{Grounding check<br/>similarity + numbers + names}
         V -- grounded --> OK[Answer + sources]
         V -- not grounded --> U[Safe message + sources]
@@ -38,7 +38,8 @@ flowchart LR
 ```
 
 **Three layers against hallucination**
-1. **Relevance gate** — if no chunk is similar enough to the question, DocuMind refuses *without calling the LLM*.
+1. **Relevance gate** — if even the best chunk is not similar enough to the question, DocuMind refuses *without
+   calling the LLM*; otherwise the LLM receives all top-k chunks.
 2. **Grounded prompt** — the model may only use the numbered passages, must cite them (`[1]`), and has an exact
    refusal phrase for "not in the documents".
 3. **Post-generation validation** — every answer sentence must be semantically supported by a source passage, and every
@@ -56,15 +57,24 @@ flowchart LR
 Laptop CPU, all-MiniLM-L6-v2, exact `IndexFlatIP` search. Latency covers embedding the question + FAISS top-4 search.
 
 ### Hallucination: RAG vs no-retrieval baseline (`python -m scripts.evaluate`)
-21 questions over a fictional company's documents (15 answerable, 6 unanswerable), same Groq model for all systems:
+21 questions over a **fictional** company's documents (15 answerable, 6 unanswerable) — fictional so the model cannot
+answer from its training data. Same model (`openai/gpt-oss-120b` on Groq, temperature 0) for all three systems.
+An answer counts as *hallucinated* if it states a wrong fact or answers an unanswerable question instead of refusing.
 
 | System | Hallucination rate | Accuracy (answerable) | Correct refusals |
 |---|---|---|---|
-| No-retrieval baseline | _run the script_ | | |
-| RAG (raw) | | | |
-| RAG + validation (DocuMind) | | | |
+| No-retrieval baseline | **76–81%** (two runs) | 0% | 2/6 |
+| RAG (raw: retrieval + grounded prompt) | 0% | 100% | 6/6 |
+| **DocuMind (RAG + relevance gate + validation)** | **0%** | **100%** | **6/6** |
 
-> Fill this table with your own run — results are written to `eval_results/results.json`.
+**Reading these honestly**
+- Retrieval is what removes the hallucinations: without the documents the model invented leave policies, warranty
+  terms and security rules for a company that doesn't exist.
+- On this set, raw RAG was already at 0%, so validation didn't change the outcome here. Its value is on adversarial
+  answers: the unit tests and a real-model check show it rejects invented numbers and invented names.
+- The set is small (21 questions) and was also used to find bugs, so treat it as a sanity check, not a benchmark.
+  A larger, held-out question set is the next step.
+- The baseline varies between runs (81% → 76%) even at temperature 0.
 
 ---
 
@@ -129,7 +139,7 @@ Errors always share one shape, with a stable `code` and the right HTTP status:
 
 ## Testing & quality
 ```powershell
-pytest            # 48 tests, offline, < 1 s (fake embedding + fake LLM via dependency injection)
+pytest            # 53 tests, offline, < 1 s (fake embedding + fake LLM via dependency injection)
 ruff check .      # lint
 ```
 CI (GitHub Actions) runs lint + tests, then builds the Docker image and smoke-tests `/health` on every push.
