@@ -43,7 +43,7 @@ class RAGService:
         chunker: Chunker,
         validator: GroundingValidator,
         top_k: int = 4,
-        min_relevance: float = 0.3,
+        min_relevance: float = 0.15,
         index_dir: Path | None = None,
     ):
         self.store = FaissVectorStore(embeddings)

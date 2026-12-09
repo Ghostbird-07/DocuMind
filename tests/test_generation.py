@@ -5,7 +5,7 @@ from langchain_core.runnables import RunnableLambda
 
 from app.errors import LLMUnavailableError
 from app.generation import ExtractiveGenerator, GroundingValidator, LLMGenerator
-from app.generation.grounding import normalize_llm_text, split_sentences
+from app.generation.grounding import normalize_llm_text, passage_lines, split_sentences
 from app.generation.prompts import REFUSAL
 
 PASSAGES = [
@@ -62,6 +62,39 @@ class TestGroundingValidator:
 
     def test_citations_are_stripped_before_checking(self):
         assert split_sentences("Paris is big [1][2]. Yes [3].") == ["Paris is big .", "Yes ."]
+
+
+# A resume-style chunk: one fact per line, bullets, no full stops.
+RESUME_CHUNK = """Achievements
+• Solved 200+ DSA problems across Leetcode and other platforms, top 25% global ranking
+• Level 3 certification in e-Yantra Robotics Competition at IIT Bombay
+Technical Skills
+Languages: Python, C++, SQL, Bash, XML
+Backend & APIs: FastAPI, REST API design, LangChain, FAISS, Firebase
+Quality & DevOps: pytest, Docker, Git/GitHub, CI/CD, code review
+Cloud & Data: AWS (EC2, S3), MySQL, vector stores
+ML & Systems: PyTorch, OpenCV, NumPy, ROS2, Gazebo, Linux"""
+
+
+class TestListStyleDocuments:
+    """Regression: correct answers about a real resume were rejected (cosine 0.48 vs whole chunk)."""
+
+    def test_passage_lines_strips_bullets_and_headings(self):
+        lines = passage_lines("## Skills\n• Python and C++\n  ◦ SQL, Bash\n\n- Docker")
+        assert lines == ["Python and C++", "SQL, Bash", "Docker"]
+
+    def test_correct_answer_about_a_list_is_grounded(self, embeddings):
+        validator = GroundingValidator(embeddings, support_threshold=0.55, min_grounding_score=0.6)
+        result = validator.validate("The languages are Python, C++, SQL, Bash, XML [1].", [RESUME_CHUNK])
+        assert result.is_grounded, result.unsupported_sentences
+
+    def test_invented_facts_about_a_list_are_still_caught(self, embeddings):
+        validator = GroundingValidator(embeddings, support_threshold=0.55, min_grounding_score=0.6)
+        for invented in [
+            "The languages are Python, C++, SQL, Bash, Rust [1].",  # invented name
+            "He solved 900+ DSA problems across Leetcode and other platforms [1].",  # invented number
+        ]:
+            assert not validator.validate(invented, [RESUME_CHUNK]).is_grounded, invented
 
 
 class TestNormalizeLLMText:

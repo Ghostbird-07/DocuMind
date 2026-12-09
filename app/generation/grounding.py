@@ -4,9 +4,11 @@ Even with a strict prompt, LLMs sometimes add facts that are not in the
 context. Before an answer is served we check it sentence by sentence:
 
   1. Split the answer into sentences and drop citation markers like [2].
-  2. Embed each sentence and compare (cosine) with every retrieved passage AND
-     every sentence of those passages. Sentence-level comparison catches
-     paraphrases that a whole-passage comparison would dilute.
+  2. Embed each sentence and compare (cosine) with every retrieved passage,
+     every sentence of those passages AND every line of them. Sentence-level
+     comparison catches paraphrases that a whole-passage comparison would
+     dilute; line-level comparison does the same for list-style documents
+     (resumes, slides, spec sheets) that have almost no full stops.
   3. A sentence is SUPPORTED only if ALL of these hold:
        a) its best similarity >= support_threshold                (topic check)
        b) every number it mentions also appears in the sources    (number check)
@@ -88,6 +90,22 @@ def passage_sentences(passage: str) -> list[str]:
     return sentences
 
 
+BULLET = "•◦▪‣·*-–—> \t"
+
+
+def passage_lines(passage: str) -> list[str]:
+    """Individual lines of a SOURCE passage, bullet markers stripped.
+
+    Resumes and slide decks are lists, not prose: "Languages: Python, C++, SQL"
+    has no full stop, so passage_sentences() returns the whole 700-character
+    chunk as one "sentence" and a correct short answer is compared with a
+    diluted mix of skills, dates and awards (measured: cosine 0.48 < 0.55).
+    One line = one fact in such documents (measured: 0.73 for the same answer).
+    """
+    lines = (ln.strip(BULLET) for ln in passage.splitlines() if not ln.lstrip().startswith("#"))
+    return [" ".join(ln.split()) for ln in lines if ln]
+
+
 def _numbers(text: str) -> set[str]:
     return {n.replace(",", "") for n in NUMBER.findall(text)}
 
@@ -129,7 +147,8 @@ class GroundingValidator:
 
         evidence = list(passages)
         for passage in passages:
-            evidence.extend(s for s in passage_sentences(passage) if len(s.split()) >= 3)
+            units = passage_sentences(passage) + passage_lines(passage)
+            evidence.extend(dict.fromkeys(u for u in units if len(u.split()) >= 3))  # dedupe, keep order
 
         ans_vecs = self._normalize(np.asarray(self._embeddings.embed_documents(sentences), "float32"))
         ev_vecs = self._normalize(np.asarray(self._embeddings.embed_documents(evidence), "float32"))

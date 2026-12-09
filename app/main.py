@@ -95,7 +95,14 @@ def create_app(service=None, settings: Settings | None = None) -> FastAPI:
         tags=["documents"],
         summary="Upload and index one or more documents (.pdf, .txt, .md)",
     )
-    def upload_documents(request: Request, files: list[UploadFile] = File(...)) -> IngestResponse:
+    def upload_documents(
+        request: Request,
+        # OpenAPI 3.1 marks files with `contentMediaType`, but Swagger UI only draws a file picker
+        # for the older `format: binary` - without this, /docs shows a useless text box.
+        files: list[UploadFile] = File(
+            ..., json_schema_extra={"items": {"type": "string", "format": "binary"}}
+        ),
+    ) -> IngestResponse:
         svc = rag(request)
         max_bytes = settings.max_upload_mb * 1024 * 1024
         infos = []

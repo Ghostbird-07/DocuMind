@@ -43,7 +43,9 @@ class Settings(BaseSettings):
     top_k: int = Field(4, ge=1, le=20)
     # Chunks with cosine similarity below this are treated as irrelevant.
     # If *no* chunk passes, we refuse to answer instead of letting the LLM guess.
-    min_relevance: float = Field(0.30, ge=0.0, le=1.0)
+    # Gate only clearly off-topic questions; the LLM + validator handle "on-topic but not covered".
+    # Measured: off-topic questions score <= 0.11, questions about the documents >= 0.22 (docs/07).
+    min_relevance: float = Field(0.15, ge=0.0, le=1.0)
 
     # --- Generation ---
     # "groq" uses the Groq API; "extractive" needs no API key (returns the best

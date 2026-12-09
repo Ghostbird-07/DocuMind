@@ -82,6 +82,11 @@ class TestAPI:
         error = client.post("/query", json={})
         assert error.headers["content-type"] == "application/json; charset=utf-8"
 
+    def test_swagger_ui_shows_a_file_picker_for_uploads(self, client):
+        schemas = client.get("/openapi.json").json()["components"]["schemas"]
+        files = schemas["Body_upload_documents_documents_post"]["properties"]["files"]
+        assert files["items"]["format"] == "binary"  # what Swagger UI needs to draw "Choose File"
+
     def test_openapi_docs_are_generated(self, client):
         paths = client.get("/openapi.json").json()["paths"]
         assert {"/documents", "/query", "/health", "/documents/{document_id}"} <= set(paths)
