@@ -33,18 +33,22 @@ RUN pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cpu \
       --extra-index-url https://pypi.org/simple \
  && pip install -r requirements.txt
 
-# 5) Download the embedding model at BUILD time, so the container starts fast
-#    and works without internet access at runtime.
-RUN python -c "from sentence_transformers import SentenceTransformer; \
-SentenceTransformer('sentence-transformers/all-MiniLM-L6-v2')"
+# 5) Security: create an unprivileged user (we will run as it, not as root).
+#    Then download the embedding model at BUILD time (fast start, no internet
+#    needed at runtime) and set ownership IN THE SAME RUN.
+#    Why the same RUN? Layers are read-only: a later `chown` would copy every
+#    file into a new layer (copy-on-write) and store the 90 MB model twice.
+RUN useradd --create-home appuser \
+ && python -c "from sentence_transformers import SentenceTransformer; \
+SentenceTransformer('sentence-transformers/all-MiniLM-L6-v2')" \
+ && mkdir -p /app/storage \
+ && chown -R appuser /opt/hf-cache /app/storage
 
 # 6) Copy the application code (last, because it changes most often).
-COPY app ./app
+#    --chown sets the owner while copying - no extra layer.
+COPY --chown=appuser app ./app
 
-# 7) Security: create an unprivileged user and run as it, not as root.
-RUN useradd --create-home appuser \
- && mkdir -p /app/storage \
- && chown -R appuser /app /opt/hf-cache
+# 7) From here on, everything (including the running app) is appuser.
 USER appuser
 
 # 8) Document the port, and tell Docker how to check the app is healthy.
