@@ -140,7 +140,7 @@ Errors always share one shape, with a stable `code` and the right HTTP status:
 
 ## Testing & quality
 ```powershell
-pytest            # 53 tests, offline, < 1 s (fake embedding + fake LLM via dependency injection)
+pytest            # 66 tests, offline, < 1 s (fake embedding + fake LLM via dependency injection)
 ruff check .      # lint
 ```
 CI (GitHub Actions) runs lint + tests, then builds the Docker image and smoke-tests `/health` on every push.

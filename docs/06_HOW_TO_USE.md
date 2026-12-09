@@ -141,7 +141,7 @@ Useful ones: `GROQ_MODEL` (list at console.groq.com/docs/models), `TOP_K`, `MIN_
 ```powershell
 .\.venv\Scripts\Activate.ps1                          # activate the virtual environment
 uvicorn app.main:app --reload --port 8001             # auto-restarts when you edit code; 8001 avoids the container's 8000
-pytest                                                # 54 unit tests, ~1 s
+pytest                                                # 66 unit tests, ~1 s
 ruff check .                                          # lint
 python -m scripts.evaluate                            # hallucination evaluation (uses Groq, ~1-2 min)
 python -m scripts.benchmark --docs 1000               # retrieval speed at 1,000 documents
