@@ -236,9 +236,27 @@ two most common hallucination types: invented numbers and invented names. The ne
      "Languages: Python, C++, SQL, Bash, XML": **0.73**. Invented control sentences stayed low (0.22–0.32), and
      the number and name checks are unchanged. A regression test fails on the old code and passes on the new.
    - **Result: 1/9 → 8/9** on the resume (7 answerable + 2 traps; both traps still refused). The one remaining
-     miss — "How many DSA problems?" — scores 0.523 vs 0.55: a borderline *false refusal*. I did **not** lower the
+     miss — "How many DSA problems?" — scored 0.523 vs 0.55: a borderline *false refusal*. I did **not** lower the
      threshold to pass it — tuning a safety threshold to one example is overfitting; the validator fails safe
-     (withholds the answer, shows the sources). Fixing it properly needs a larger labelled set or an NLI model.
+     (withholds the answer, shows the sources).
+   - **Round 2 — the user typed just "What is the CGPA?"** and got "I don't know", with `sources: []`. Again two
+     causes:
+     - **Swagger pre-fills `"document_ids": ["string"]`** → "search only document *string*" → nothing searched →
+       a silent refusal. Unknown ids are now a **404 `DOCUMENT_NOT_FOUND`** naming the bad ids. *A wrong input
+       must produce an error, never a plausible-looking answer.*
+     - **Acronyms embed poorly.** The CGPA chunk was ranked **#1 of 14**, but its absolute score was 0.143 < 0.15.
+       Embeddings know little about rare tokens (acronyms, names, IDs) — exactly what keyword search is good at.
+       **Keyword rescue:** if a content word of the question (stopwords and bare numbers ignored) literally occurs
+       in the retrieved chunks, the question is in scope. Measured: on-topic 10/10 pass (even "CGPA?" and
+       "EYSIP?"), off-topic 8/10 still blocked — the 2 that slip through ("speed of light", "recommend a movie")
+       reach the LLM, which refuses them. The gate is a cost-saver; the prompt + validator are the safety layer.
+     - Then the **validator** blocked the correct "The CGPA is 7.91." (0.49): the source line packs degree, CGPA and
+       dates together. **Clauses** (lines split at `; , |`) became extra evidence: 0.79 — and it also fixed the
+       DSA miss (0.52 → 0.63). Invented controls stayed ≤ 0.48, and "CGPA of 9.5" is caught by the number check.
+   - **Final: 9/9** on the resume; sample eval unchanged (0% hallucination, 100% accuracy, 6/6 refusals).
+     Every fix has a regression test that fails on the old code.
+   - Side effect worth knowing: three full evaluation runs in one day used up Groq's free **200,000 tokens/day**;
+     the next query got HTTP 429 → our structured **503 `LLM_UNAVAILABLE`** with the reason — no crash.
    Lesson: *test on the documents users will actually upload, not just the ones you wrote.*
 8. **Swagger UI showed a text box instead of a file picker.** FastAPI emits OpenAPI 3.1, which marks files with
    `contentMediaType`, but Swagger UI only draws "Choose File" for the older `format: binary`. Fix: override

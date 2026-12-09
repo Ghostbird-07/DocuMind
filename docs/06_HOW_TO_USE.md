@@ -32,12 +32,14 @@ Open **http://localhost:8000/docs**. Every endpoint is listed with its schema. F
 1. **`POST /documents`** → **Try it out** → **Choose File** → pick your PDF/TXT/MD → **Execute**.
    For several files at once, click **Add string item** (Swagger's wording - it adds another file slot) for each extra file.
    Copy the `document_id` values from the response if you want to target specific documents later.
-2. **`POST /query`** → edit the JSON body:
+2. **`POST /query`** → **replace the whole pre-filled JSON body** with:
    ```json
    {"question": "How long is the TrolleyX warranty?"}
    ```
+   ⚠️ Swagger pre-fills `"top_k": 1` and `"document_ids": ["string"]`. If you only change the question, you get a
+   404 `DOCUMENT_NOT_FOUND` (there is no document called "string") — delete those lines or use real values.
    Optional fields: `"top_k": 6` (how many chunks to retrieve, 1–20) and
-   `"document_ids": ["4ab129c2c3685578"]` (only search these documents).
+   `"document_ids": ["4ab129c2c3685578"]` (only search these documents — ids from `GET /documents`).
 3. **`GET /documents`** → see what's indexed. **`DELETE /documents/{document_id}`** → remove one.
 4. **`POST /query/baseline`** → the same question to the same LLM **without** your documents — try it to see
    hallucination with your own eyes.
@@ -96,7 +98,7 @@ Errors always look like `{"error": {"code": "...", "message": "...", "details": 
 | 415 | `UNSUPPORTED_FILE_TYPE` | Only .pdf, .txt, .md |
 | 422 | `EMPTY_DOCUMENT` | No text could be extracted — usually a **scanned PDF** (images of text); needs OCR first |
 | 422 | `VALIDATION_ERROR` | Bad request body — `details.errors` names the field |
-| 404 | `DOCUMENT_NOT_FOUND` | Wrong `document_id` |
+| 404 | `DOCUMENT_NOT_FOUND` | Wrong `document_id` (delete) or unknown `document_ids` (query) — `details` lists them |
 | 503 | `LLM_UNAVAILABLE` | Groq problem: bad/rotated key, retired model, rate limit, no internet — see `details.reason` |
 
 ---
@@ -147,6 +149,6 @@ If `Activate.ps1` is blocked by "running scripts is disabled", run once:
 | `failed to connect to the docker API` | Docker Desktop isn't started — open it and wait for "Engine running" |
 | `port is already allocated` / 8000 in use | Something else uses port 8000 — stop it, or change `"8000:8000"` to `"8080:8000"` in `docker-compose.yml` |
 | Requests fail right after start | Model still loading — wait for `(healthy)` in `docker ps` |
-| Every query returns 503 | Check `details.reason`: invalid key, retired model (`model_not_found`), or rate limit (wait a minute) |
+| Every query returns 503 | Check `details.reason`: invalid key, retired model (`model_not_found`), or rate limit — the free tier allows 200,000 tokens/day (a full `scripts.evaluate` run uses a lot), so wait |
 | Strange characters like `donâ€™t` | Fixed in the server (it now sends `charset=utf-8`); rebuild with `docker compose up -d --build` |
 | Want a clean slate | `docker compose down -v` deletes the index volume |
