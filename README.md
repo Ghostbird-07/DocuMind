@@ -161,7 +161,7 @@ app/
 tests/                 pytest suite
 scripts/               benchmark.py, evaluate.py
 data/                  sample documents + evaluation questions
-docs/                  glossary, walkthrough, Docker guide, interview Q&A
+docs/                  glossary, walkthrough, Docker guide, interview Q&A, FAISS deep dive
 ```
 
 ## Configuration
