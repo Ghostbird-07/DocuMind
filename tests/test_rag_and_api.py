@@ -76,6 +76,12 @@ class TestAPI:
         body = client.get("/health").json()
         assert body["status"] == "ok" and body["chunks_indexed"] == 0
 
+    def test_json_responses_declare_utf8(self, client):
+        # Without an explicit charset, Windows PowerShell 5.1 decodes as ISO-8859-1 (mojibake).
+        assert client.get("/health").headers["content-type"] == "application/json; charset=utf-8"
+        error = client.post("/query", json={})
+        assert error.headers["content-type"] == "application/json; charset=utf-8"
+
     def test_openapi_docs_are_generated(self, client):
         paths = client.get("/openapi.json").json()["paths"]
         assert {"/documents", "/query", "/health", "/documents/{document_id}"} <= set(paths)

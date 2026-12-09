@@ -14,7 +14,12 @@ from fastapi import FastAPI, File, Request, Response, UploadFile, status
 
 from app import __version__
 from app.config import Settings, get_settings
-from app.errors import FileTooLargeError, LLMUnavailableError, register_error_handlers
+from app.errors import (
+    FileTooLargeError,
+    LLMUnavailableError,
+    UTF8JSONResponse,
+    register_error_handlers,
+)
 from app.generation.llm import LLMGenerator
 from app.schemas import (
     DocumentList,
@@ -63,6 +68,7 @@ def create_app(service=None, settings: Settings | None = None) -> FastAPI:
         description="RAG-based document Q&A: upload documents, ask questions, "
         "get answers grounded in - and validated against - your sources.",
         lifespan=lifespan,
+        default_response_class=UTF8JSONResponse,
     )
     register_error_handlers(app)
 

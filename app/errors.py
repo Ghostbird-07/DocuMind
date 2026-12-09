@@ -16,6 +16,18 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+
+class UTF8JSONResponse(JSONResponse):
+    """JSON response that states its charset explicitly.
+
+    The body is always UTF-8, but a bare `application/json` header makes some
+    clients (e.g. Windows PowerShell 5.1's Invoke-RestMethod) fall back to
+    ISO-8859-1, turning the LLM's curly apostrophes into mojibake ("donâ€™t").
+    """
+
+    media_type = "application/json; charset=utf-8"
+
+
 logger = logging.getLogger(__name__)
 
 
@@ -66,7 +78,7 @@ def _error_body(code: str, message: str, details: dict | None = None) -> dict:
 def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(DocuMindError)
     async def _documind_error(_: Request, exc: DocuMindError) -> JSONResponse:
-        return JSONResponse(
+        return UTF8JSONResponse(
             status_code=exc.status_code, content=_error_body(exc.code, exc.message, exc.details)
         )
 
@@ -74,7 +86,7 @@ def register_error_handlers(app: FastAPI) -> None:
     async def _validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
         # Pydantic already produced precise field-level errors; reshape them.
         errors = [{"field": ".".join(str(p) for p in e["loc"]), "message": e["msg"]} for e in exc.errors()]
-        return JSONResponse(
+        return UTF8JSONResponse(
             status_code=422,
             content=_error_body("VALIDATION_ERROR", "Request validation failed", {"errors": errors}),
         )
@@ -83,6 +95,6 @@ def register_error_handlers(app: FastAPI) -> None:
     async def _unhandled(_: Request, exc: Exception) -> JSONResponse:
         # Log the full traceback server-side, but never leak internals to the client.
         logger.exception("Unhandled error: %s", exc)
-        return JSONResponse(
+        return UTF8JSONResponse(
             status_code=500, content=_error_body("INTERNAL_ERROR", "An unexpected error occurred")
         )
