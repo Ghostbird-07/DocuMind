@@ -157,7 +157,7 @@ full upload → query → delete flow through FastAPI's TestClient.
 ---
 
 ## Docker & deployment
-See [03_DOCKER_GUIDE.md](03_DOCKER_GUIDE.md) §8. Headlines: slim base, CPU-only torch, model baked in at build time,
+See [03_DOCKER_GUIDE.md](03_DOCKER_GUIDE.md) §8 (live tour) and §9 (Q&A). Headlines: slim base, CPU-only torch, model baked in at build time,
 non-root user, healthcheck, secrets via env at runtime, volume for the index, CI builds and smoke-tests the image.
 
 **Q: How would you deploy it to AWS?**
