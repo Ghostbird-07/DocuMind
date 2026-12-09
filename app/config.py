@@ -50,7 +50,7 @@ class Settings(BaseSettings):
     # matching source sentences) - handy for offline demos and tests.
     llm_provider: str = "groq"
     groq_api_key: str | None = None
-    groq_model: str = "llama-3.3-70b-versatile"
+    groq_model: str = "openai/gpt-oss-120b"  # https://console.groq.com/docs/models
     temperature: float = 0.0  # deterministic, factual answers
 
     # --- Grounding validation (anti-hallucination) ---
