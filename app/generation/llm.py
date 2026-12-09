@@ -22,7 +22,7 @@ from langchain_core.output_parsers import StrOutputParser
 
 from app.config import Settings
 from app.errors import LLMUnavailableError
-from app.generation.grounding import passage_sentences
+from app.generation.grounding import normalize_llm_text, passage_sentences
 from app.generation.prompts import BASELINE_PROMPT, GROUNDED_PROMPT, REFUSAL, format_context
 
 logger = logging.getLogger(__name__)
@@ -51,7 +51,9 @@ class LLMGenerator:
     @staticmethod
     def _invoke(chain, inputs: dict) -> str:
         try:
-            return chain.invoke(inputs).strip()
+            # Normalise at the boundary: everything downstream (validator, API
+            # response, evaluation) sees plain, consistent text.
+            return normalize_llm_text(chain.invoke(inputs))
         except Exception as exc:  # network errors, rate limits, bad key, ...
             logger.warning("LLM call failed: %s", exc)
             raise LLMUnavailableError("The language model is unavailable", {"reason": str(exc)}) from exc

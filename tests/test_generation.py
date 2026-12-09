@@ -5,7 +5,7 @@ from langchain_core.runnables import RunnableLambda
 
 from app.errors import LLMUnavailableError
 from app.generation import ExtractiveGenerator, GroundingValidator, LLMGenerator
-from app.generation.grounding import split_sentences
+from app.generation.grounding import normalize_llm_text, split_sentences
 from app.generation.prompts import REFUSAL
 
 PASSAGES = [
@@ -62,6 +62,29 @@ class TestGroundingValidator:
 
     def test_citations_are_stripped_before_checking(self):
         assert split_sentences("Paris is big [1][2]. Yes [3].") == ["Paris is big .", "Yes ."]
+
+
+class TestNormalizeLLMText:
+    """Real strings returned by gpt-oss-120b during evaluation."""
+
+    @pytest.mark.parametrize(
+        "raw, clean",
+        [
+            ("a maximum payload of 180 kg【1】.", "a maximum payload of 180 kg[1]."),
+            ("certified to ISO 3691‑4 for trucks【1】.", "certified to ISO 3691-4 for trucks[1]."),
+            ("within 1 hour【3†L4-L6】.", "within 1 hour[3]."),
+            ("  plain answer [2].  ", "plain answer [2]."),
+        ],
+    )
+    def test_normalizes_typographic_unicode(self, raw, clean):
+        assert normalize_llm_text(raw) == clean
+
+    def test_fancy_citation_no_longer_looks_like_an_invented_number(self, embeddings):
+        # Before the fix, the "1" inside 【1】 counted as a number missing from the sources.
+        validator = GroundingValidator(embeddings, support_threshold=0.5)
+        raw = "The tower is 330 metres tall and is made of wrought iron【1】."
+        gen = LLMGenerator(RunnableLambda(lambda _: AIMessage(content=raw)))
+        assert validator.validate(gen.generate("How tall?", PASSAGES), PASSAGES).is_grounded
 
 
 class TestLLMGenerator:

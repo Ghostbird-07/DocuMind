@@ -25,6 +25,7 @@ answers the model made up.
 """
 
 import re
+import unicodedata
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -33,6 +34,27 @@ from langchain_core.embeddings import Embeddings
 from app.generation.prompts import REFUSAL
 
 CITATION = re.compile(r"\[\d+\]")
+# gpt-oss sometimes cites as 【1】 or 【1†L3-L5】 (CJK lenticular brackets) instead of [1].
+FANCY_CITATION = re.compile(r"【(\d+)[^】]*】")
+NON_BREAKING_HYPHENS = str.maketrans({"‐": "-", "‑": "-"})
+
+
+def normalize_llm_text(text: str) -> str:
+    """Clean LLM output before anything else looks at it.
+
+    Real models use typographic Unicode that breaks naive string matching:
+      * U+202F narrow no-break space in "180\\u202fkg"  -> NFKC folds it to " "
+      * U+2011 non-breaking hyphen in "3691\\u20114"     -> "-"
+      * 【1】 citations                                   -> [1]
+    NFKC = Unicode "Normalization Form KC" (compatibility composition): it maps
+    look-alike "compatibility" characters to their plain equivalents.
+    """
+    text = unicodedata.normalize("NFKC", text)
+    text = text.translate(NON_BREAKING_HYPHENS)
+    text = FANCY_CITATION.sub(r"[\1]", text)
+    return text.strip()
+
+
 SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+|\n+")
 NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
 
