@@ -1,6 +1,7 @@
 import pytest
 
 from app.errors import DocumentNotFoundError, IndexEmptyError
+from app.rag import keyword_overlap
 from tests.conftest import COFFEE_DOC, SOLAR_DOC
 
 # ------------------------------------------------------------- RAGService
@@ -48,6 +49,38 @@ class TestRAGService:
     def test_delete_unknown_document(self, service):
         with pytest.raises(DocumentNotFoundError):
             service.delete_document("does-not-exist")
+
+    def test_exact_keyword_rescues_a_low_score(self, service, generator):
+        # Regression: "What is the CGPA?" scored 0.14 against the resume chunk with "CGPA: 7.91".
+        service.ingest("solar.txt", SOLAR_DOC.encode())
+        service.min_relevance = 0.99  # make the score gate fail for everything
+        service.query("What do photovoltaic cells do?")
+        assert len(generator.calls) == 1  # "photovoltaic" occurs in the source -> in scope
+        result = service.query("Who won the football world cup?")
+        assert result.status == "no_relevant_context" and len(generator.calls) == 1  # still blocked
+
+    def test_unknown_document_ids_are_an_error_not_a_silent_refusal(self, service):
+        # Regression: Swagger pre-fills "document_ids": ["string"] -> nothing searched -> "I don't know".
+        service.ingest("solar.txt", SOLAR_DOC.encode())
+        with pytest.raises(DocumentNotFoundError) as exc:
+            service.query("What do solar panels do?", document_ids=["string"])
+        assert exc.value.details == {"unknown_document_ids": ["string"]}
+
+
+@pytest.mark.parametrize(
+    ("question", "expected"),
+    [
+        ("What is the CGPA?", {"cgpa"}),  # acronym found
+        ("What is the capital of France?", set()),  # nothing in common
+        ("What is it?", set()),  # stopwords only
+        ("Who won in 2022?", set()),  # bare numbers are ignored
+    ],
+)
+def test_keyword_overlap(question, expected):
+    assert (
+        keyword_overlap(question, ["CGPA: 7.91 (2022 - 2027). What is it? It is the grade average."])
+        == expected
+    )
 
     def test_index_persists_across_restarts(self, embeddings, generator, tmp_path):
         from app.generation import GroundingValidator
@@ -138,6 +171,12 @@ class TestAPI:
 
     def test_delete_missing_document_returns_404(self, client):
         assert client.delete("/documents/nope").json()["error"]["code"] == "DOCUMENT_NOT_FOUND"
+
+    def test_query_with_unknown_document_id_returns_404(self, client):
+        upload(client, "solar.txt", SOLAR_DOC)
+        resp = client.post("/query", json={"question": "What is solar power?", "document_ids": ["string"]})
+        assert resp.status_code == 404
+        assert resp.json()["error"]["details"] == {"unknown_document_ids": ["string"]}
 
     def test_baseline_requires_an_llm(self, client):
         upload(client, "solar.txt", SOLAR_DOC)

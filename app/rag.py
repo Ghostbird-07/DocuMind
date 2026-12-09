@@ -10,6 +10,7 @@ embedding + fake generator. Nothing in here knows which one it got.
 
 import hashlib
 import logging
+import re
 import time
 from pathlib import Path
 
@@ -33,6 +34,30 @@ UNGROUNDED_MESSAGE = (
 
 def _ms(start: float) -> float:
     return round((time.perf_counter() - start) * 1000, 2)
+
+
+# Words that say nothing about the topic of a question.
+STOPWORDS = frozenset(
+    """a about all also an and any are as at be been being by can could did do does done for from get give
+    had has have he her his how i if in into is it its list me mine more most much my no not of on or our
+    please she should so some tell than that the their them then there these they this those to us use used
+    using was we were what when where which who whom whose why will with would you your""".split()
+)
+
+
+def keyword_overlap(question: str, passages: list[str]) -> set[str]:
+    """Content words of the question that literally occur in the passages.
+
+    Embeddings are weak on rare tokens - acronyms, names, IDs: "What is the CGPA?"
+    scores only 0.14 against the chunk that says "CGPA: 7.91", although that
+    chunk is ranked #1. An exact word match is strong evidence the question is
+    on-topic (the idea behind keyword/BM25 search). Pure numbers are ignored -
+    "2022" in a question about the World Cup says nothing about the topic.
+    """
+    words = {w for w in re.findall(r"[a-z0-9]+", question.lower()) if len(w) >= 3}
+    content = {w for w in words if w not in STOPWORDS and not w.isdigit()}
+    source_words = set(re.findall(r"[a-z0-9]+", " ".join(passages).lower()))
+    return content & source_words
 
 
 class RAGService:
@@ -94,6 +119,14 @@ class RAGService:
     ) -> QueryResponse:
         if len(self.store) == 0:
             raise IndexEmptyError("No documents have been ingested yet - upload some first")
+        if document_ids:
+            # A typo'd or stale id would otherwise search nothing and silently answer "I don't know".
+            unknown = sorted(set(document_ids) - set(self.store.documents()))
+            if unknown:
+                raise DocumentNotFoundError(
+                    f"Unknown document_ids: {unknown}. List valid ids with GET /documents.",
+                    details={"unknown_document_ids": unknown},
+                )
 
         t_total = time.perf_counter()
         latency: dict[str, float] = {}
@@ -119,7 +152,13 @@ class RAGService:
         #    (evaluation found one at 0.299), and the grounding check below
         #    guards against misuse of weak context. If it fails, refuse WITHOUT
         #    calling the LLM.
-        in_scope = bool(sources) and sources[0].score >= self.min_relevance
+        #    Rescue: a low score but an exact keyword match (acronyms, names) still
+        #    counts as in scope. The gate only saves an LLM call on clearly off-topic
+        #    questions; the prompt + validator are what keep answers honest.
+        in_scope = bool(sources) and (
+            sources[0].score >= self.min_relevance
+            or bool(keyword_overlap(question, [s.text for s in sources]))
+        )
         relevant = sources if in_scope else []
 
         if not relevant:

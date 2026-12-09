@@ -88,6 +88,17 @@ class TestListStyleDocuments:
         result = validator.validate("The languages are Python, C++, SQL, Bash, XML [1].", [RESUME_CHUNK])
         assert result.is_grounded, result.unsupported_sentences
 
+    def test_fact_packed_into_one_line_is_grounded(self, embeddings):
+        # Regression: "The CGPA is 7.91." scored 0.49 against the whole line (real MiniLM).
+        line = (
+            "Education\nNational Institute of Technology, Hamirpur Himachal Pradesh, India\n"
+            "M.Tech + B.Tech (Dual Degree) – Computer Science and Engineering; CGPA: 7.91 2022 – 2027\n"
+            "◦ Courses: Database Management Systems, Operating Systems, Computer Networks, Data Structures"
+        )
+        validator = GroundingValidator(embeddings, support_threshold=0.55, min_grounding_score=0.6)
+        assert validator.validate("The CGPA is 7.91 [1].", [line]).is_grounded
+        assert not validator.validate("The CGPA is 9.5 [1].", [line]).is_grounded  # number check still bites
+
     def test_invented_facts_about_a_list_are_still_caught(self, embeddings):
         validator = GroundingValidator(embeddings, support_threshold=0.55, min_grounding_score=0.6)
         for invented in [

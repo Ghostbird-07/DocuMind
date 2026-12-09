@@ -5,10 +5,10 @@ context. Before an answer is served we check it sentence by sentence:
 
   1. Split the answer into sentences and drop citation markers like [2].
   2. Embed each sentence and compare (cosine) with every retrieved passage,
-     every sentence of those passages AND every line of them. Sentence-level
-     comparison catches paraphrases that a whole-passage comparison would
-     dilute; line-level comparison does the same for list-style documents
-     (resumes, slides, spec sheets) that have almost no full stops.
+     every sentence, every line and every clause (split at ; , |) of them.
+     Sentence-level comparison catches paraphrases that a whole-passage
+     comparison would dilute; lines and clauses do the same for list-style
+     documents (resumes, slides, spec sheets) that have almost no full stops.
   3. A sentence is SUPPORTED only if ALL of these hold:
        a) its best similarity >= support_threshold                (topic check)
        b) every number it mentions also appears in the sources    (number check)
@@ -106,6 +106,20 @@ def passage_lines(passage: str) -> list[str]:
     return [" ".join(ln.split()) for ln in lines if ln]
 
 
+CLAUSE_SPLIT = re.compile(r"[;|,]")
+
+
+def line_clauses(lines: list[str]) -> list[str]:
+    """Clauses of each line: one resume line often packs several facts.
+
+    "M.Tech + B.Tech - Computer Science; CGPA: 7.91 2022 - 2027" -> the answer
+    "The CGPA is 7.91." scores 0.49 against the whole line but 0.79 against the
+    clause "CGPA: 7.91 2022 - 2027" (measured). Used IN ADDITION to whole lines,
+    because splitting "Languages: Python, C++, SQL" at commas would lose its meaning.
+    """
+    return [c.strip() for line in lines for c in CLAUSE_SPLIT.split(line) if c.strip()]
+
+
 def _numbers(text: str) -> set[str]:
     return {n.replace(",", "") for n in NUMBER.findall(text)}
 
@@ -147,7 +161,8 @@ class GroundingValidator:
 
         evidence = list(passages)
         for passage in passages:
-            units = passage_sentences(passage) + passage_lines(passage)
+            lines = passage_lines(passage)
+            units = passage_sentences(passage) + lines + line_clauses(lines)
             evidence.extend(dict.fromkeys(u for u in units if len(u.split()) >= 3))  # dedupe, keep order
 
         ans_vecs = self._normalize(np.asarray(self._embeddings.embed_documents(sentences), "float32"))
