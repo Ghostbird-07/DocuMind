@@ -216,6 +216,10 @@ two most common hallucination types: invented numbers and invented names. The ne
 5. **Retired model.** Groq retired Llama 3.3 70B → API **404 `model_not_found`** (not 401, so the key was fine).
    Listed available models via the API, switched `GROQ_MODEL` to `openai/gpt-oss-120b` — a config change, no code.
    Meanwhile the error handling worked: the failure surfaced as `LLMUnavailableError` → HTTP 503, not a crash.
+6. **Mojibake in PowerShell.** `I’m sorry` showed up as `Iâ€™m sorry` in Windows PowerShell 5.1. The server sent
+   correct UTF-8, but the header said only `application/json`, so PowerShell guessed ISO-8859-1. Fix: a
+   `UTF8JSONResponse` class (`application/json; charset=utf-8`) as FastAPI's `default_response_class` and in the
+   error handlers, plus a test on the header. Lesson: *be explicit about encodings at every boundary.*
 
 #### 📊 Story: the evaluation was measuring wrong (and how I caught it)
 First run: baseline 81% hallucination, raw RAG 33%, validated RAG 14%. Suspicious — the live test had just answered

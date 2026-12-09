@@ -92,6 +92,7 @@ copy .env.example .env                # then paste your free key from https://co
 uvicorn app.main:app --reload
 ```
 Open **http://localhost:8000/docs** for the interactive OpenAPI (Swagger) UI.
+Full usage guide (browser, PowerShell, response fields, troubleshooting): [docs/06_HOW_TO_USE.md](docs/06_HOW_TO_USE.md).
 No API key? Set `LLM_PROVIDER=extractive` in `.env` — answers are then the most relevant source sentences.
 
 ### 2. Docker
@@ -161,7 +162,7 @@ app/
 tests/                 pytest suite
 scripts/               benchmark.py, evaluate.py
 data/                  sample documents + evaluation questions
-docs/                  glossary, walkthrough, Docker guide, interview Q&A, FAISS deep dive
+docs/                  glossary, walkthrough, Docker guide, interview Q&A, FAISS deep dive, how-to-use
 ```
 
 ## Configuration
