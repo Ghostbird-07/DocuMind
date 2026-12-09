@@ -113,9 +113,15 @@ class RAGService:
             )
             for r in results
         ]
-        relevant = [s for s in sources if s.score >= self.min_relevance]
+        # 2) Relevance gate: is the question in scope at all? FAISS returns results
+        #    best-first, so we gate on the BEST score. If it passes, the LLM gets
+        #    all top-k chunks - a weaker-scoring chunk can still hold the answer
+        #    (evaluation found one at 0.299), and the grounding check below
+        #    guards against misuse of weak context. If it fails, refuse WITHOUT
+        #    calling the LLM.
+        in_scope = bool(sources) and sources[0].score >= self.min_relevance
+        relevant = sources if in_scope else []
 
-        # 2) Relevance gate: nothing relevant => refuse WITHOUT calling the LLM.
         if not relevant:
             latency["total_ms"] = _ms(t_total)
             return QueryResponse(

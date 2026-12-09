@@ -28,8 +28,8 @@ class TestRAGService:
         assert result.sources[0].filename == "solar.txt"
         assert result.grounding.is_grounded
         assert {"retrieval_ms", "generation_ms", "validation_ms", "total_ms"} <= set(result.latency_ms)
-        # the generator only ever sees passages above the relevance threshold
-        assert all("Espresso" not in p for p in generator.calls[0][1])
+        # the generator receives the top-k passages, best match first
+        assert "photovoltaic" in generator.calls[0][1][0]
 
     def test_irrelevant_question_never_reaches_the_llm(self, service, generator):
         service.ingest("solar.txt", SOLAR_DOC.encode())
