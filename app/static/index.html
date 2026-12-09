@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DocuMind</title>
+<style>
+  :root { --fg:#1f2328; --muted:#656d76; --line:#d0d7de; --bg:#f6f8fa; --accent:#0969da;
+          --ok:#1a7f37; --warn:#9a6700; --bad:#cf222e; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--fg); background:var(--bg); }
+  main { max-width: 860px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { margin:0 0 4px; font-size:26px; }
+  .sub { color:var(--muted); margin:0 0 20px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:16px; }
+  h2 { font-size:16px; margin:0 0 10px; }
+  button { font:inherit; padding:8px 14px; border-radius:6px; border:1px solid var(--line); background:#fff; cursor:pointer; }
+  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  button:disabled { opacity:.5; cursor:wait; }
+  textarea { width:100%; font:inherit; padding:10px; border:1px solid var(--line); border-radius:6px; resize:vertical; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .doc { display:flex; align-items:center; gap:8px; padding:6px 0; border-top:1px solid var(--bg); }
+  .doc label { flex:1; }
+  .doc small, .meta { color:var(--muted); font-size:13px; }
+  .linkbtn { border:none; background:none; color:var(--bad); padding:2px 6px; }
+  .answer { font-size:17px; white-space:pre-wrap; margin:8px 0; }
+  .badge { display:inline-block; padding:2px 10px; border-radius:20px; font-size:13px; font-weight:600; color:#fff; }
+  .answered { background:var(--ok); } .no_relevant_context { background:var(--warn); } .ungrounded, .error { background:var(--bad); }
+  .explain { color:var(--muted); font-size:13px; margin-left:6px; }
+  details { border:1px solid var(--line); border-radius:6px; padding:8px 10px; margin-top:8px; }
+  summary { cursor:pointer; }
+  details pre { white-space:pre-wrap; font:13px/1.45 ui-monospace, Consolas, monospace; margin:8px 0 0; }
+  .err { color:var(--bad); }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>DocuMind</h1>
+  <p class="sub">Upload documents, ask questions, get answers grounded in &mdash; and checked against &mdash; your files.</p>
+
+  <section class="card">
+    <h2>1. Upload documents (.pdf, .txt, .md)</h2>
+    <div class="row">
+      <input type="file" id="files" multiple accept=".pdf,.txt,.md">
+      <button id="uploadBtn" class="primary">Upload</button>
+      <span id="uploadMsg" class="meta"></span>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>2. Your documents <span class="meta">&mdash; tick some to search only those (none ticked = search all)</span></h2>
+    <div id="docs" class="meta">Loading&hellip;</div>
+  </section>
+
+  <section class="card">
+    <h2>3. Ask a question</h2>
+    <textarea id="question" rows="2" placeholder="e.g. What is the CGPA?"></textarea>
+    <div class="row" style="margin-top:8px">
+      <button id="askBtn" class="primary">Ask</button>
+      <button id="baselineBtn" title="Same LLM, but WITHOUT your documents - shows what hallucination looks like">Ask without documents (baseline)</button>
+      <span class="meta">Ctrl+Enter to ask</span>
+    </div>
+  </section>
+
+  <section class="card hidden" id="result">
+    <div><span id="badge" class="badge"></span><span id="explain" class="explain"></span></div>
+    <div id="answer" class="answer"></div>
+    <div id="meta" class="meta"></div>
+    <div id="unsupported"></div>
+    <div id="sources"></div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const EXPLAIN = {
+  answered: "Grounded answer: every sentence was checked against the sources below. [1] = source 1.",
+  no_relevant_context: "Your documents don't contain this - so it refuses instead of guessing.",
+  ungrounded: "The LLM's draft failed the fact check, so it was NOT shown. Read the sources below.",
+  baseline: "Same LLM with NO documents - this is what it says on its own (it may make things up).",
+};
+
+async function api(path, options = {}) {
+  const resp = await fetch(path, options);
+  const body = resp.status === 204 ? null : await resp.json();
+  if (!resp.ok) {
+    const e = body && body.error ? body.error : { code: "HTTP_" + resp.status, message: resp.statusText };
+    let msg = e.code + ": " + e.message;
+    if (e.details && e.details.reason) msg += " - " + e.details.reason;
+    throw new Error(msg);
+  }
+  return body;
+}
+
+async function loadDocs() {
+  const box = $("docs");
+  try {
+    const data = await api("/documents");
+    box.replaceChildren();
+    if (!data.documents.length) { box.textContent = "No documents yet - upload one above."; return; }
+    for (const d of data.documents) {
+      const row = document.createElement("div"); row.className = "doc";
+      const cb = document.createElement("input"); cb.type = "checkbox"; cb.value = d.document_id; cb.id = "d_" + d.document_id;
+      const label = document.createElement("label"); label.htmlFor = cb.id; label.textContent = d.filename + " ";
+      const small = document.createElement("small"); small.textContent = d.num_chunks + " chunks";
+      label.append(small);
+      const del = document.createElement("button"); del.className = "linkbtn"; del.textContent = "delete";
+      del.onclick = async () => {
+        if (!confirm("Remove " + d.filename + " from DocuMind?")) return;
+        await api("/documents/" + d.document_id, { method: "DELETE" }); loadDocs();
+      };
+      row.append(cb, label, del); box.append(row);
+    }
+  } catch (e) { box.innerHTML = ""; box.append(errorLine(e)); }
+}
+
+function errorLine(e) { const p = document.createElement("p"); p.className = "err"; p.textContent = e.message; return p; }
+
+$("uploadBtn").onclick = async () => {
+  const files = $("files").files;
+  if (!files.length) { $("uploadMsg").textContent = "Choose a file first."; return; }
+  const form = new FormData();
+  for (const f of files) form.append("files", f);
+  $("uploadBtn").disabled = true; $("uploadMsg").textContent = "Uploading and indexing...";
+  try {
+    const data = await api("/documents", { method: "POST", body: form });
+    $("uploadMsg").textContent = "Done: " + data.documents.map(d => d.filename + " (" + d.num_chunks + " chunks)").join(", ");
+    $("files").value = ""; loadDocs();
+  } catch (e) { $("uploadMsg").replaceChildren(errorLine(e)); }
+  finally { $("uploadBtn").disabled = false; }
+};
+
+async function ask(baseline) {
+  const question = $("question").value.trim();
+  if (question.length < 3) { $("question").focus(); return; }
+  const ids = [...document.querySelectorAll("#docs input:checked")].map(c => c.value);
+  const body = { question };
+  if (ids.length && !baseline) body.document_ids = ids;
+  for (const b of [$("askBtn"), $("baselineBtn")]) b.disabled = true;
+  show({ badge: "thinking...", cls: "no_relevant_context", explain: "Searching your documents and asking the LLM", answer: "" });
+  try {
+    const r = await api(baseline ? "/query/baseline" : "/query", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    if (baseline) {
+      show({ badge: "baseline (no documents)", cls: "ungrounded", explain: EXPLAIN.baseline, answer: r.answer,
+             meta: r.latency_ms ? "total " + Math.round(r.latency_ms.total_ms) + " ms" : "" });
+    } else {
+      const l = r.latency_ms;
+      show({ badge: r.status, cls: r.status, explain: EXPLAIN[r.status], answer: r.answer, sources: r.sources,
+             unsupported: r.grounding ? r.grounding.unsupported_sentences : [],
+             meta: "search " + Math.round(l.retrieval_ms) + " ms" + (l.generation_ms ? " · LLM " + Math.round(l.generation_ms) + " ms" : "")
+                   + " · total " + Math.round(l.total_ms) + " ms" + (r.grounding ? " · grounding score " + r.grounding.score : "") });
+    }
+  } catch (e) {
+    show({ badge: "error", cls: "error", explain: "", answer: e.message });
+  } finally { for (const b of [$("askBtn"), $("baselineBtn")]) b.disabled = false; }
+}
+
+function show({ badge, cls, explain, answer, meta = "", sources = [], unsupported = [] }) {
+  $("result").classList.remove("hidden");
+  $("badge").textContent = badge; $("badge").className = "badge " + cls;
+  $("explain").textContent = explain || ""; $("answer").textContent = answer; $("meta").textContent = meta;
+  const un = $("unsupported"); un.replaceChildren();
+  if (unsupported.length) {
+    const d = document.createElement("details"); d.open = true;
+    const s = document.createElement("summary"); s.textContent = "Sentences that failed the fact check";
+    const pre = document.createElement("pre"); pre.textContent = unsupported.join("\n");
+    d.append(s, pre); un.append(d);
+  }
+  const box = $("sources"); box.replaceChildren();
+  sources.forEach((src, i) => {
+    const d = document.createElement("details");
+    const s = document.createElement("summary");
+    s.textContent = "[" + (i + 1) + "] " + src.filename + " · chunk " + src.chunk_index + " · similarity " + src.score.toFixed(2);
+    const pre = document.createElement("pre"); pre.textContent = src.text;
+    d.append(s, pre); box.append(d);
+  });
+}
+
+$("askBtn").onclick = () => ask(false);
+$("baselineBtn").onclick = () => ask(true);
+$("question").addEventListener("keydown", (e) => { if (e.key === "Enter" && e.ctrlKey) ask(false); });
+loadDocs();
+</script>
+</body>
+</html>

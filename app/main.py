@@ -9,8 +9,10 @@ Interactive API docs (OpenAPI / Swagger UI):  http://localhost:8000/docs
 
 import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, File, Request, Response, UploadFile, status
+from fastapi.responses import HTMLResponse
 
 from app import __version__
 from app.config import Settings, get_settings
@@ -30,6 +32,7 @@ from app.schemas import (
     QueryResponse,
 )
 
+INDEX_HTML = Path(__file__).parent / "static" / "index.html"
 ERROR_RESPONSES = {code: {"model": ErrorResponse} for code in (404, 409, 413, 415, 422, 500, 503)}
 
 
@@ -74,6 +77,11 @@ def create_app(service=None, settings: Settings | None = None) -> FastAPI:
 
     def rag(request: Request):
         return request.app.state.rag
+
+    @app.get("/", include_in_schema=False)
+    def home() -> HTMLResponse:
+        """A minimal web page (plain HTML + JavaScript) that calls the same REST API."""
+        return HTMLResponse(INDEX_HTML.read_text(encoding="utf-8"))
 
     @app.get("/health", response_model=HealthResponse, tags=["system"])
     def health(request: Request) -> HealthResponse:

@@ -109,6 +109,11 @@ class TestAPI:
         body = client.get("/health").json()
         assert body["status"] == "ok" and body["chunks_indexed"] == 0
 
+    def test_home_page_is_served(self, client):
+        resp = client.get("/")
+        assert resp.status_code == 200 and "text/html" in resp.headers["content-type"]
+        assert "DocuMind" in resp.text and "/query" in resp.text
+
     def test_json_responses_declare_utf8(self, client):
         # Without an explicit charset, Windows PowerShell 5.1 decodes as ISO-8859-1 (mojibake).
         assert client.get("/health").headers["content-type"] == "application/json; charset=utf-8"

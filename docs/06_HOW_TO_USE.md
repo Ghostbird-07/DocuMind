@@ -24,7 +24,16 @@ Run them from the `DocuMind` folder.
 
 ---
 
-## 2. The easy way: the browser (Swagger UI)
+## 2. The easiest way: the DocuMind page
+
+Open **http://localhost:8000/** — a plain HTML + JavaScript page (`app/static/index.html`) that calls the same API:
+1. **Choose Files** → **Upload**. Your documents appear in the list.
+2. Type a question → **Ask** (or Ctrl+Enter). The answer appears with a coloured status, timings, and the
+   source passages it used (click one to read it). `[1]` in the answer = source [1].
+3. Optional: tick documents to search only those; **Ask without documents (baseline)** shows what the same LLM
+   says with no documents — often a confident guess.
+
+## 2b. The developer way: Swagger UI
 
 Open **http://localhost:8000/docs**. Every endpoint is listed with its schema. For each one:
 **click it → "Try it out" → fill in → "Execute"** — you see the real request, the response and its status code.

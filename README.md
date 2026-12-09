@@ -91,7 +91,7 @@ pip install -r requirements.txt -r requirements-dev.txt
 copy .env.example .env                # then paste your free key from https://console.groq.com/keys
 uvicorn app.main:app --reload
 ```
-Open **http://localhost:8000/docs** for the interactive OpenAPI (Swagger) UI.
+Open **http://localhost:8000/** for a simple upload-and-ask page, or **http://localhost:8000/docs** for the interactive OpenAPI (Swagger) UI.
 Full usage guide (browser, PowerShell, response fields, troubleshooting): [docs/06_HOW_TO_USE.md](docs/06_HOW_TO_USE.md).
 No API key? Set `LLM_PROVIDER=extractive` in `.env` — answers are then the most relevant source sentences.
 
